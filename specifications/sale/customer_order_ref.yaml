@@ -1,0 +1,38 @@
+feature:
+  name: Add Customer Order Reference to Sale
+
+target:
+  module: sale
+  model: sale.sale
+  class: Sale
+
+change:
+  operation: extend_model
+
+  field:
+    name: customer_order_ref
+    type: Char
+    label: Customer Order Reference
+
+implementation:
+  extension_module: pharma_sale_extension
+  use_poolmeta: true
+  modify_standard_module: false
+
+ui:
+  extend_sale_form: true
+  display_field: customer_order_ref
+
+artifacts:
+  - tryton.cfg
+  - __init__.py
+  - sale.py
+  - sale.xml
+  - view/sale_form.xml
+
+validation:
+  model: sale.sale
+  field_exists: customer_order_ref
+  field_type: Char
+  module_dependency: sale
+  view_contains_field: customer_order_ref
