@@ -42,16 +42,17 @@ def normalize_specification(specification):
             specification["implementation"]["use_poolmeta"] 
         ),
         "modify_standard_module": ( specification["implementation"]["modify_standard_module"] ), 
-        "extend_sale_form": ( specification["ui"]["extend_sale_form"] ), 
+        "ui": specification["ui"], 
         "display_field": ( specification["ui"]["display_field"] ),
-        "artifacts": specification["artifacts"], "validation": specification["validation"],
+        "artifacts": specification["artifacts"], 
+        "validation": specification["validation"],
     }
 
     return normalized
 
-def generate_sale_py(specification): 
+def generate_model_py(specification): 
     """ 
-    Generate the sale.py extension code from the specification. 
+    Generate the sale.py or purchase.py or party.py extension code from the specification. 
     Args: specification: Normalized specification. 
     Returns: Generated Python source code.
     """
@@ -89,24 +90,59 @@ def generate_sale_py(specification):
         " )\n" )
 
 
-def generate_tryton_cfg(specification): 
+def generate_tryton_cfg(specification):
     """
     Generate the tryton.cfg file from the specification.
-    Args: specification: 
-    Normalized specification. 
-    Returns: Generated tryton.cfg content.
+
+    Args:
+        specification:
+            Normalized specification.
+
+    Returns:
+        Generated tryton.cfg content.
     """
-    extension_module = specification["extension_module"] 
+
+    extension_module = specification["extension_module"]
+
     dependency = specification["module"]
-    if "tryton.cfg" not in specification["artifacts"]: 
-        raise ValueError( 
+
+    artifacts = specification["artifacts"]
+
+    if "tryton.cfg" not in artifacts:
+        raise ValueError(
             "tryton.cfg is not listed in the required artifacts."
         )
-    if "sale.xml" not in specification["artifacts"]: 
-        raise ValueError( "sale.xml is required for the view extension." )
-    
-    return ( "[tryton]\n" "version=7.6.0\n" "\n" "depends:\n" " " + dependency + "\n" "\n" "xml:\n" " sale.xml\n" )
 
+    xml_files = [
+        artifact
+        for artifact in artifacts
+        if artifact.endswith(".xml")
+        and "/" not in artifact
+    ]
+
+    if not xml_files:
+        raise ValueError(
+            "At least one XML file is required."
+        )
+
+    xml_section = "\n".join(
+        " " + xml_file
+        for xml_file in xml_files
+    )
+
+    return (
+        "[tryton]\n"
+        "version=7.6.0\n"
+        "\n"
+        "depends:\n"
+        " "
+        + dependency
+        + "\n"
+        "\n"
+        "xml:\n"
+        + xml_section
+        + "\n"
+    )
 
 
 def generate_init_py(specification):
@@ -114,31 +150,45 @@ def generate_init_py(specification):
     Generate the __init__.py file from the specification.
 
     Args:
-        specification: Normalized specification.
+        specification:
+            Normalized specification.
 
     Returns:
         Generated __init__.py content.
     """
+
     if "__init__.py" not in specification["artifacts"]:
         raise ValueError(
             "__init__.py is not listed in the required artifacts."
         )
 
-    if "sale.py" not in specification["artifacts"]:
+    python_file = specification["module"]
+    class_name = specification["class_name"]
+
+    python_artifact = python_file + ".py"
+
+    if python_artifact not in specification["artifacts"]:
         raise ValueError(
-            "sale.py is required for the Sale model extension."
+            python_artifact
+            + " is required for the model extension."
         )
 
     return (
         "from trytond.pool import Pool\n"
         "\n"
-        "from . import sale\n"
+        "from . import "
+        + python_file
+        + "\n"
         "\n"
         "\n"
         "def register():\n"
         "    pool = Pool()\n"
         "    pool.register(\n"
-        "        sale.Sale,\n"
+        "        "
+        + python_file
+        + "."
+        + class_name
+        + ",\n"
         "        type_=\"model\",\n"
         "        module=\""
         + specification["extension_module"]
@@ -146,68 +196,115 @@ def generate_init_py(specification):
         "    )\n"
     )
 
-
-
-def generate_sale_xml(specification):
+def generate_view_xml(specification):
     """
-    Generate the sale.xml file from the specification.
+    Generate the module XML file from the specification.
 
     Args:
-        specification: Normalized specification.
+        specification:
+            Normalized specification.
 
     Returns:
-        Generated sale.xml content.
+        Generated XML content.
     """
-    if "sale.xml" not in specification["artifacts"]:
+
+    module = specification["module"]
+
+    xml_file = (
+        module
+        + ".xml"
+    )
+
+    if xml_file not in specification["artifacts"]:
         raise ValueError(
-            "sale.xml is not listed in the required artifacts."
+            xml_file
+            + " is not listed in the required artifacts."
         )
 
-    if not specification["extend_sale_form"]:
+    ui = specification["ui"]
+
+    form_extension = any(
+        key.startswith("extend_")
+        and value is True
+        for key, value in ui.items()
+        if isinstance(value, bool)
+    )
+
+    if not form_extension:
         raise ValueError(
-            "Sale form extension is required for this feature."
+            "Form extension is required for this feature."
         )
 
     model = specification["model"]
-    extension_module = specification["extension_module"]
+
+    view_name = (
+        module
+        + "_view_form"
+    )
 
     return (
         '<?xml version="1.0"?>\n'
         '<tryton>\n'
         '    <data>\n'
         '        <record model="ir.ui.view" '
-        'id="sale_view_form">\n'
+        'id="'
+        + view_name
+        + '">\n'
         '            <field name="model">'
         + model
         + '</field>\n'
         '            <field name="inherit" '
-        'ref="sale.sale_view_form"/>\n'
-        '            <field name="name">sale_form</field>\n'
+        'ref="'
+        + module
+        + "."
+        + view_name
+        + '"/>\n'
+        '            <field name="name">'
+        + module
+        + '_form</field>\n'
         '        </record>\n'
         '    </data>\n'
         '</tryton>\n'
     )
 
-
-def generate_sale_form_xml(specification):
+def generate_form_xml(specification):
     """
-    Generate the view/sale_form.xml file from the specification.
+    Generate the view/<module>_form.xml file.
 
     Args:
-        specification: Normalized specification.
+        specification:
+            Normalized specification.
 
     Returns:
-        Generated sale_form.xml content.
+        Generated form XML content.
     """
-    if "view/sale_form.xml" not in specification["artifacts"]:
+
+    module = specification["module"]
+
+    form_artifact = (
+        "view/"
+        + module
+        + "_form.xml"
+    )
+
+    if form_artifact not in specification["artifacts"]:
         raise ValueError(
-            "view/sale_form.xml is not listed "
-            "in the required artifacts."
+            form_artifact
+            + " is not listed in the required artifacts."
         )
 
-    if not specification["extend_sale_form"]:
+    ui = specification["ui"]
+
+    form_extension = any(
+        key.startswith("extend_")
+        and value is True
+        for key, value in ui.items()
+        if isinstance(value, bool)
+    )
+
+    if not form_extension:
         raise ValueError(
-            "Sale form extension is required."
+            "Form extension is required."
         )
 
     field_name = specification["display_field"]
@@ -232,8 +329,6 @@ def generate_sale_form_xml(specification):
         '</data>\n'
     )
 
-
-
 def generate_artifacts(
     specification,
 ):
@@ -249,6 +344,7 @@ def generate_artifacts(
         to generated content.
     """
     generated_artifacts = {}
+    module = specification["module"]
 
     generated_artifacts["tryton.cfg"] = (
         generate_tryton_cfg(
@@ -262,21 +358,23 @@ def generate_artifacts(
         )
     )
 
-    generated_artifacts["sale.py"] = (
-        generate_sale_py(
+    generated_artifacts[module + ".py"] = (
+        generate_model_py(
             specification
         )
     )
 
-    generated_artifacts["sale.xml"] = (
-        generate_sale_xml(
+    generated_artifacts[module + ".xml"] = (
+        generate_view_xml(
             specification
         )
     )
 
     generated_artifacts[
-        "view/sale_form.xml"
-    ] = generate_sale_form_xml(
+        "view/"
+        + module
+        + "_form.xml"
+    ] = generate_form_xml(
         specification
     )
 
@@ -326,18 +424,7 @@ def write_artifacts(
             artifact_path,
         )
 
-    """
-    generated_artifacts = {
-        "tryton.cfg": tryton_cfg,
-        "__init__.py": init_py,
-        "sale.py": sale_py,
-        "sale.xml": sale_xml,
-        "view/sale_form.xml": sale_form_xml,
-    }
-    """
-
-
-
+    
 
 def validate_artifacts(
     specification,
@@ -411,17 +498,25 @@ def validate_model_field(
     Validate that the generated model contains
     the required field with the expected type.
     """
+
     module_directory = (
         Path(output_directory)
         / specification["extension_module"]
     )
 
-    sale_py_path = (
-        module_directory
-        / "sale.py"
+    module_name = specification["module"]
+
+    python_file = (
+        module_name
+        + ".py"
     )
 
-    content = sale_py_path.read_text(
+    model_py_path = (
+        module_directory
+        / python_file
+    )
+
+    content = model_py_path.read_text(
         encoding="utf-8"
     )
 
@@ -434,7 +529,9 @@ def validate_model_field(
     ]
 
     expected_field = (
-        f"{field_name} = fields.{field_type}"
+        field_name
+        + " = fields."
+        + field_type
     )
 
     if expected_field not in content:
@@ -456,7 +553,6 @@ def validate_model_field(
 
     return True
 
-
 def validate_poolmeta_extension(
     specification,
     output_directory,
@@ -465,17 +561,25 @@ def validate_poolmeta_extension(
     Validate that the generated model extension
     uses PoolMeta and targets the correct Tryton model.
     """
+
     module_directory = (
         Path(output_directory)
         / specification["extension_module"]
     )
 
-    sale_py_path = (
-        module_directory
-        / "sale.py"
+    module_name = specification["module"]
+
+    python_file = (
+        module_name
+        + ".py"
     )
 
-    content = sale_py_path.read_text(
+    model_py_path = (
+        module_directory
+        / python_file
+    )
+
+    content = model_py_path.read_text(
         encoding="utf-8"
     )
 
@@ -483,10 +587,22 @@ def validate_poolmeta_extension(
         "model"
     ]
 
+    class_name = specification[
+        "class_name"
+    ]
+
     required_patterns = [
         "from trytond.pool import PoolMeta",
-        "class Sale(metaclass=PoolMeta):",
-        f'__name__ = "{tryton_model}"',
+        (
+            "class "
+            + class_name
+            + "(metaclass=PoolMeta):"
+        ),
+        (
+            '__name__ = "'
+            + tryton_model
+            + '"'
+        ),
     ]
 
     missing_patterns = []
@@ -521,7 +637,6 @@ def validate_poolmeta_extension(
     )
 
     return True
-
 
 def validate_module_dependency(
     specification,
@@ -574,18 +689,21 @@ def validate_view_field(
     output_directory,
 ):
     """
-    Validate that the generated Sale form view
+    Validate that the generated form view
     contains the required field.
     """
+
     module_directory = (
         Path(output_directory)
         / specification["extension_module"]
     )
 
+    module_name = specification["module"]
+
     view_path = (
         module_directory
         / "view"
-        / "sale_form.xml"
+        / (module_name + "_form.xml")
     )
 
     content = view_path.read_text(
@@ -597,7 +715,9 @@ def validate_view_field(
     ]["view_contains_field"]
 
     if (
-        f'name="{field_name}"'
+        'name="'
+        + field_name
+        + '"'
         not in content
     ):
 
@@ -694,66 +814,52 @@ def validate_specification(
 
 if __name__ == "__main__":
 
+    specification_file = (
+        "specifications/purchase/purchase_notes.yaml"
+    )
+
     # 1. Load specification
     specification = load_specification(
-        "specifications/sale/customer_order_ref.yaml"
+        specification_file
     )
 
     # 2. Normalize specification
-    normalized_specification = normalize_specification( specification )
+    normalized_specification = normalize_specification(
+        specification
+    )
 
     # 3. Generate artifacts
-    # sale_py = generate_sale_py( normalized_specification )    
-    # tryton_cfg = generate_tryton_cfg( normalized_specification )
-    # init_py = generate_init_py( normalized_specification )
-    # sale_xml = generate_sale_xml( normalized_specification ) 
-    # sale_form_xml = generate_sale_form_xml( normalized_specification )
+    generated_artifacts = generate_artifacts(
+        normalized_specification
+    )
 
-    generated_artifacts = generate_artifacts( normalized_specification )
-    
-    # 4. Collect generated artifacts
-    """
-    generated_artifacts = {
-        "tryton.cfg": tryton_cfg,
-        "__init__.py": init_py,
-        "sale.py": sale_py,
-        "sale.xml": sale_xml,
-        "view/sale_form.xml": sale_form_xml,
-    }
-    """
-
-    # 5. Write artifacts to disk
+    # 4. Write artifacts
     write_artifacts(
         normalized_specification,
         "generated_modules",
         generated_artifacts,
     )
 
-    # 6. Validate artifacts
-    validation_success = validate_artifacts( normalized_specification, "generated_modules", )
+    # 5. Validate generated module
+    validation_success = validate_specification(
+        normalized_specification,
+        "generated_modules",
+    )
 
-    # 7. Validate model field
-    model_validation_success = validate_model_field( normalized_specification, "generated_modules", )
-
-    # 8. Pool mete data validation
-    poolmeta_validation_success = ( validate_poolmeta_extension( normalized_specification, "generated_modules", ) )
-
-    # 9. Tryton config file validation
-    dependency_validation_success = ( validate_module_dependency( normalized_specification, "generated_modules", ) )
-
-    # 10. Validate the XML view
-    view_validation_success = ( validate_view_field( normalized_specification, "generated_modules", ) )
-
-    # 11. Validate all
-    validation_success = validate_specification( normalized_specification, "generated_modules", )
-    print("\n" + "=" * 80) 
-    print("SPEC-DRIVEN GENERATION RESULT") 
+    print("\n" + "=" * 80)
+    print("SPEC-DRIVEN GENERATION RESULT")
     print("=" * 80)
 
-    if validation_success: 
-        print( "SUCCESS: Generated implementation " "satisfies the specification." )
+    if validation_success:
 
-    else: 
-        print( "FAILURE: Generated implementation " "does not satisfy the specification." )
+        print(
+            "SUCCESS: Generated implementation "
+            "satisfies the specification."
+        )
 
-    
+    else:
+
+        print(
+            "FAILURE: Generated implementation "
+            "does not satisfy the specification."
+        )

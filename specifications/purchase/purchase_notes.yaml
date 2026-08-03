@@ -1,0 +1,38 @@
+feature:
+  name: Add Purchaser Notes to Purchase
+
+target:
+  module: purchase
+  model: purchase.purchase
+  class: Purchase
+
+change:
+  operation: extend_model
+
+  field:
+    name: purchaser_notes
+    type: Char
+    label: Purchaser Notes
+
+implementation:
+  extension_module: pharma_purchase_1
+  use_poolmeta: true
+  modify_standard_module: false
+
+ui:
+  extend_purchase_form: true
+  display_field: purchaser_notes
+
+artifacts:
+  - tryton.cfg
+  - __init__.py
+  - purchase.py
+  - purchase.xml
+  - view/purchase_form.xml
+
+validation:
+  model: purchase.purchase
+  field_exists: purchaser_notes
+  field_type: Char
+  module_dependency: purchase
+  view_contains_field: purchaser_notes
