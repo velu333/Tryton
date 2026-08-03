@@ -1,130 +1,115 @@
-# Pharma ERP Spec-Driven Coding Example
+# Pharma Purchase 1
 
-This project demonstrates a simple spec-driven coding workflow for a Tryton ERP customization.
+A custom Tryton module that extends the standard **Purchase** module by adding a new field named **Purchaser Notes** to the Purchase form.
 
-## Workflow
+## Feature
 
-The system takes a structured YAML specification and uses it to:
+Adds a new `Char` field:
 
-1. Load the specification
-2. Normalize the specification
-3. Generate the required Tryton artifacts
-4. Write the generated artifacts to the output directory
-5. Validate the generated implementation against the specification
+* **Field Name:** `purchaser_notes`
+* **Label:** Purchaser Notes
 
-The workflow is:
+The field is added to the `purchase.purchase` model using `PoolMeta` and displayed on the standard Purchase form through a view extension.
 
-```text
-YAML Specification
-        |
-        v
-Load Specification
-        |
-        v
-Normalize Specification
-        |
-        v
-Generate Artifacts
-        |
-        v
-Write Artifacts
-        |
-        v
-Validate Specification
-        |
-        v
-PASS / FAIL
-```
-
-## Example
-
-The example adds a `customer_order_ref` field to the Tryton `sale.sale` model using a custom extension module.
-
-The specification defines:
-
-* Target module: `sale`
-* Target model: `sale.sale`
-* Target class: `Sale`
-* Operation: `extend_model`
-* Field: `customer_order_ref`
-* Field type: `Char`
-* Extension module: `pharma_sale_extension`
-* PoolMeta extension
-* Sale form view extension
-
-## Project Structure
+## Module Structure
 
 ```text
-pharma-erp-spec/
-|
-├── .gitignore
-├── requirements.txt
-├── spec_loader.py
-|
-├── specifications/
-|   └── sale/
-|       └── customer_order_ref.yaml
-|
-└── generated_modules/
+pharma_purchase_1/
+├── __init__.py
+├── tryton.cfg
+├── purchase.py
+├── purchase.xml
+└── view/
+    └── purchase_form.xml
 ```
 
-## Setup
+## Files
 
-Create a Python virtual environment:
+### `purchase.py`
 
-```powershell
-python -m venv .venv
+Extends the standard `purchase.purchase` model using `PoolMeta`.
+
+Adds the following field:
+
+```python
+purchaser_notes = fields.Char("Purchaser Notes")
 ```
 
-Activate the virtual environment:
+### `purchase.xml`
 
-```powershell
-.venv\Scripts\Activate.ps1
-```
+Registers the inherited Purchase form view.
 
-Install the required dependencies:
+### `view/purchase_form.xml`
 
-```powershell
-pip install -r requirements.txt
-```
+Extends the standard Purchase form and displays the new field using an XPath expression.
 
-## Run
+### `__init__.py`
 
-Run the specification-driven generation pipeline:
+Registers the extended `Purchase` model with Tryton.
 
-```powershell
-python spec_loader.py
-```
+### `tryton.cfg`
 
-## Expected Result
+Declares the module metadata, dependency on the standard `purchase` module, and the XML files loaded by the module.
 
-The pipeline should generate the following artifacts:
+## Prerequisites
+
+* Tryton 7.6
+* PostgreSQL
+* Docker (recommended)
+
+## Installation
+
+Copy the module into the Tryton custom modules directory:
 
 ```text
-generated_modules/
-└── pharma_sale_extension/
-    ├── tryton.cfg
-    ├── __init__.py
-    ├── sale.py
-    ├── sale.xml
-    └── view/
-        └── sale_form.xml
+custom_modules/
+└── pharma_purchase_1/
 ```
 
-The validation should report:
+Mount the module in `docker-compose.yml`:
 
-```text
-artifacts: PASS
-model_field: PASS
-poolmeta: PASS
-module_dependency: PASS
-view_field: PASS
-
-OVERALL RESULT: PASS
+```yaml
+- ./custom_modules/pharma_purchase_1:/usr/local/lib/python3.11/dist-packages/trytond/modules/pharma_purchase_1
 ```
 
-The final result should be:
+Restart the Tryton server:
 
-```text
-SUCCESS: Generated implementation satisfies the specification.
+```bash
+docker compose down
+docker compose up -d
 ```
+
+Upgrade the module:
+
+```bash
+docker exec -it tryton-server bash
+```
+
+```bash
+trytond-admin -d pharma_dev -u pharma_purchase_1
+```
+
+## Validation
+
+After upgrading the module:
+
+1. Open the Tryton client.
+2. Navigate to **Purchases**.
+3. Open or create a Purchase.
+4. Verify that the **Purchaser Notes** field is visible on the Purchase form.
+5. Save a record and confirm the value is stored correctly.
+
+## Implementation Summary
+
+| Item                | Value                         |
+| ------------------- | ----------------------------- |
+| Standard Module     | `purchase`                    |
+| Extended Model      | `purchase.purchase`           |
+| Extension Technique | `PoolMeta`                    |
+| New Field           | `purchaser_notes`             |
+| Field Type          | `Char`                        |
+| View Extension      | `purchase.purchase_view_form` |
+
+## Purpose
+
+This module demonstrates how to extend a standard Tryton model without modifying the original source code. It serves as a simple example of implementing custom business fields using a separate extension module that remains compatible with future upgrades of the standard Purchase module.
