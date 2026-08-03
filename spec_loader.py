@@ -174,27 +174,20 @@ def generate_init_py(specification):
         )
 
     return (
-        "from trytond.pool import Pool\n"
-        "\n"
-        "from . import "
-        + python_file
-        + "\n"
-        "\n"
-        "\n"
-        "def register():\n"
-        "    pool = Pool()\n"
-        "    pool.register(\n"
-        "        "
-        + python_file
-        + "."
-        + class_name
-        + ",\n"
-        "        type_=\"model\",\n"
-        "        module=\""
-        + specification["extension_module"]
-        + "\",\n"
-        "    )\n"
-    )
+    "from trytond.pool import Pool\n"
+    "\n"
+    "from . import purchase\n"
+    "\n"
+    "\n"
+    "def register():\n"
+    "    Pool.register(\n"
+    "        purchase.Purchase,\n"
+    "        module=\""
+    + specification["extension_module"]
+    + "\",\n"
+    "        type_=\"model\",\n"
+    "    )\n"
+)
 
 def generate_view_xml(specification):
     """
